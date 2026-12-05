@@ -24,6 +24,10 @@ organization_id = "" # from Papra's URL: /organizations/<this>/documents
 # Characters of OCR text sent to the model. Signal sits near the top of a
 # document, and a long one can run to a million characters.
 content_limit = 30000
+# Papra's document storage root (DOCUMENT_STORAGE_FILESYSTEM_ROOT), mounted
+# read-only. Used only to spot PDFs carrying an embedded digital signature,
+# which OCR text cannot show, so the name can say `_signed`. Empty = off.
+documents_path = ""
 
 [trigger]
 # Only used by `--serve`. Papra blocks webhook URLs pointing at private or
@@ -67,6 +71,19 @@ max_tags = 8
 # per-document facts as tags ("Real Estate Price: EUR 295,000"). Seed your tags
 # with good DESCRIPTIONS first — the model reads name and description both.
 allow_new_tags = false
+# Tag marking a generic leaflet with none of your data (terms, privacy notice,
+# information sheet, blank form), decided in the same model call, so you can
+# review and trash them. Create the tag in Papra first. Empty = off.
+generic_tag = ""
+
+# Tags that always come with another, enforced in code: the model follows
+# "apply together with" in a tag description only most of the time.
+[tagging.implies]
+# casa-saronno = ["casa"]
+
+# Tags never applied next to another.
+[tagging.excludes]
+# pet = ["health"]
 
 [renaming]
 enabled = true
@@ -128,3 +145,7 @@ on_tagged = false    # a document's tags were applied
 on_renamed = false   # a document was renamed, including via --apply-renames
 on_flights = true    # flights were filed into AirTrail
 on_error = true      # a stage or sweep failed (sent with high priority)
+on_duplicate = true  # a new document looks like a copy of one already archived
+# What tapping a document's push opens; {id} is the document id. For the Papra
+# web app: "https://papra.example.com/organizations/<org>/documents/{id}".
+click_url = ""

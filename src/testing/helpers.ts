@@ -91,7 +91,8 @@ export class FakePorts implements Ports {
   createdProperties: string[] = [];
   setProperties: { docId: string; propertyId: string; value: string }[] = [];
   savedFlights: unknown[] = [];
-  notifications: { title: string; message: string; priority: string }[] = [];
+  userMessages: string[] = [];
+  notifications: { title: string; message: string; priority: string; click?: string }[] = [];
   logs: string[] = [];
 
   tags: Tag[] = [
@@ -102,12 +103,15 @@ export class FakePorts implements Ports {
   existingFlights: AirtrailFlight[] = [];
   /** Names other documents already have. */
   takenNames: string[] = [];
+  otherDocuments: Document[] = [];
+  signedFiles: string[] = [];
   answers: Record<string, unknown> = {};
   failOn: Record<string, string> = {};
 
-  async askModel(label: string, system?: string): Promise<any> {
+  async askModel(label: string, system?: string, user?: string): Promise<any> {
     this.modelCalls.push(label);
     if (system !== undefined) this.systemPrompts.push(system);
+    if (user !== undefined) this.userMessages.push(user);
     if (this.failOn[label]) throw new Error(this.failOn[label]);
     return this.answers[label] ?? {};
   }
@@ -134,6 +138,12 @@ export class FakePorts implements Ports {
   nameTaken(name: string): boolean {
     return this.takenNames.includes(name);
   }
+  allDocuments(): Document[] {
+    return this.otherDocuments;
+  }
+  digitallySigned(docId: string): boolean {
+    return this.signedFiles.includes(docId);
+  }
   async setDocumentDate(docId: string, date: string): Promise<void> {
     this.documentDates.push({ docId, date });
   }
@@ -155,8 +165,13 @@ export class FakePorts implements Ports {
   async saveFlight(body: unknown): Promise<void> {
     this.savedFlights.push(body);
   }
-  async notify(title: string, message: string, priority = "default"): Promise<void> {
-    this.notifications.push({ title, message, priority });
+  async notify(
+    title: string,
+    message: string,
+    priority = "default",
+    click?: string,
+  ): Promise<void> {
+    this.notifications.push({ title, message, priority, ...(click && { click }) });
   }
   log(message: string): void {
     this.logs.push(message);

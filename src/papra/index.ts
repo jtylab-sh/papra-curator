@@ -14,6 +14,8 @@
  * full-text index stale.
  */
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { Config } from "#~/config/index.ts";
 import { requestJson } from "#~/ports/http.ts";
@@ -151,6 +153,40 @@ export class PapraReader {
       return row !== undefined;
     } finally {
       db.close();
+    }
+  }
+
+  /**
+   * True when the document is a PDF carrying an embedded digital signature
+   * (PAdES: a signature dictionary with a /ByteRange and a PKCS#7 or CAdES
+   * subfilter). Reads the stored file, so it needs `[papra] documents_path`;
+   * false when that is unset, the file is encrypted at rest, or unreadable.
+   */
+  digitallySigned(docId: string): boolean {
+    if (!this.config.papra.documentsPath) return false;
+    const db = this.open();
+    let row: { key: string; mime: string; encrypted: number } | undefined;
+    try {
+      row = db
+        .prepare(
+          "select original_storage_key as key, mime_type as mime," +
+            " file_encryption_key_wrapped is not null as encrypted from documents where id = ?",
+        )
+        .get(docId) as typeof row;
+    } finally {
+      db.close();
+    }
+    if (!row || row.mime !== "application/pdf" || row.encrypted || row.key.includes("..")) {
+      return false;
+    }
+    try {
+      const bytes = readFileSync(join(this.config.papra.documentsPath, row.key));
+      return (
+        bytes.includes("/ByteRange") &&
+        /\/(adbe\.pkcs7\.(detached|sha1)|ETSI\.CAdES\.detached)/.test(bytes.toString("latin1"))
+      );
+    } catch {
+      return false;
     }
   }
 

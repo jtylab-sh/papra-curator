@@ -17,6 +17,11 @@ document permanently untagged. papra-curator owns that pipeline instead:
   a rename never loses information. Identity documents carry the holder and the
   side (`romania_passaporto_mirela_fronte.pdf`), signed copies end in `_signed`,
   and a name another document already has gets `_2`, `_3`.
+- **Keeps tags consistent**: `[tagging.implies]` and `[tagging.excludes]` rules
+  are enforced in code, and generic leaflets (terms, privacy notices, blank
+  forms) can get their own tag for review.
+- **Spots likely copies** of a document already archived under the same name,
+  for free, and says so in the push; tapping the push opens the document.
 - **Files flights** (optional): documents tagged as travel get a second model
   call that extracts flight segments into
   [AirTrail](https://github.com/johanohly/AirTrail).
@@ -208,6 +213,7 @@ sources.
 | `[papra] api_url`                        | — (required)         | Papra base URL                                                                                      |
 | `[papra] organization_id`                | — (required)         | Papra organization id                                                                               |
 | `[papra] content_limit`                  | `30000`              | characters of OCR text sent to the model                                                            |
+| `[papra] documents_path`                 | `""`                 | Papra's storage root, read-only; spots PDFs with an embedded digital signature                      |
 | `[trigger] listen_host`                  | `"0.0.0.0"`          | webhook bind address (`--serve`)                                                                    |
 | `[trigger] listen_port`                  | `8099`               | webhook port                                                                                        |
 | `[trigger] reconcile_interval_seconds`   | `0`                  | periodic sweep; `0` = off, first sweep one interval after start                                     |
@@ -222,6 +228,9 @@ sources.
 | `[tagging] allow_new_tags`               | `false`              | let the model create tags (else vocabulary enforced in the schema)                                  |
 | `[tagging] country_property`             | `""`                 | Papra text custom property filled with the document's country (created on first use); `""` disables |
 | `[tagging] set_document_date`            | `false`              | file the issue date into Papra's native document date field (full YYYY-MM-DD only)                  |
+| `[tagging] generic_tag`                  | `""`                 | tag for generic leaflets with none of your data (same model call); `""` disables                    |
+| `[tagging.implies]`                      | none                 | `tag = ["tag", ...]`: tags that always come with another                                            |
+| `[tagging.excludes]`                     | none                 | `tag = ["tag", ...]`: tags never applied next to another                                            |
 | `[renaming] enabled`                     | `true`               | rename documents                                                                                    |
 | `[renaming] prompt_version`              | — (required)         | bump to re-decide every name on the next sweep                                                      |
 | `[renaming] template`                    | — (required)         | fields `{date}` `{party}` `{doctype}` `{holder}` `{detail}` `{signed}`; empty fields collapse       |
@@ -243,6 +252,8 @@ sources.
 | `[notify] on_flights`                    | `true`               | include filed flights in the document's push                                                        |
 | `[notify] on_error`                      | `true`               | push when a stage or sweep fails (high priority)                                                    |
 | `[notify] on_sweep`                      | `true`               | one summary push per sweep that did anything                                                        |
+| `[notify] on_duplicate`                  | `true`               | say in the push when a document looks like a copy of one with the same name                         |
+| `[notify] click_url`                     | `""`                 | what tapping a document's push opens; `{id}` = document id                                          |
 
 A processed document sends at most **one** push, listing everything done to it;
 the `on_*` switches choose which lines appear, not separate messages. Sweeps

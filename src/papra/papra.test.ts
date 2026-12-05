@@ -8,7 +8,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -47,6 +47,38 @@ describe("openReadOnly", () => {
       reader.close();
       writer.kill();
     }
+  });
+});
+
+describe("digitallySigned", () => {
+  it("finds a PAdES signature in the stored PDF, and nothing in a plain one", () => {
+    const dir = mkdtempSync(join(tmpdir(), "papra-test-"));
+    const dbPath = join(dir, "db.sqlite");
+    const setup = new DatabaseSync(dbPath);
+    setup.exec(
+      "create table documents (id text, original_storage_key text, mime_type text, file_encryption_key_wrapped text);" +
+        "insert into documents values ('signed', 'signed.pdf', 'application/pdf', null)," +
+        " ('plain', 'plain.pdf', 'application/pdf', null), ('locked', 'signed.pdf', 'application/pdf', 'k')," +
+        " ('escape', '../signed.pdf', 'application/pdf', null)",
+    );
+    setup.close();
+    writeFileSync(
+      join(dir, "signed.pdf"),
+      "%PDF-1.7\n<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /ETSI.CAdES.detached /ByteRange [0 10 20 30] >>",
+    );
+    writeFileSync(join(dir, "plain.pdf"), "%PDF-1.7\n<< /Type /Catalog >>");
+    const reader = (documentsPath: string) =>
+      new PapraReader(
+        config((draft) => {
+          draft.papra.dbPath = dbPath;
+          draft.papra.documentsPath = documentsPath;
+        }),
+      );
+    assert.equal(reader(dir).digitallySigned("signed"), true);
+    assert.equal(reader(dir).digitallySigned("plain"), false);
+    assert.equal(reader(dir).digitallySigned("locked"), false, "encrypted at rest: unreadable");
+    assert.equal(reader(dir).digitallySigned("escape"), false, "a key may not leave the root");
+    assert.equal(reader("").digitallySigned("signed"), false, "off without documents_path");
   });
 });
 

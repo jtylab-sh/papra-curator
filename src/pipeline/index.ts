@@ -13,6 +13,7 @@
 import type { Config, Stage } from "#~/config/index.ts";
 import { catalogueSchema, cataloguePrompt, type CatalogueAnswer } from "#~/pipeline/catalogue.ts";
 import { handleFlights } from "#~/flights/index.ts";
+import { findDuplicates } from "#~/pipeline/duplicates.ts";
 import { composeName, splitExtension, uniqueName, NAME_FIELDS } from "#~/pipeline/naming.ts";
 import type { Document } from "#~/papra/index.ts";
 import type { Ports } from "#~/ports/index.ts";
@@ -39,6 +40,28 @@ export interface CatalogueResult {
   date: string | null;
   /** True when the rename was actually sent to Papra, not proposed or dry-run. */
   renamed: boolean;
+  /** Names of documents this one looks like a copy of. */
+  duplicates: string[];
+}
+
+/**
+ * The `[tagging] implies` and `excludes` rules, in code because the model
+ * follows "apply together with" in a tag description only most of the time.
+ * Drops what a present tag excludes, then adds what the remaining tags imply
+ * (one level: no rule chains). Tags already on the document count as present
+ * but are never removed here.
+ */
+export function applyTagRules(config: Config, chosen: string[], already: Set<string>): string[] {
+  const { implies, excludes } = config.tagging;
+  const present = new Set([...already, ...chosen]);
+  const blocked = new Set([...present].flatMap((tag) => excludes[tag] ?? []));
+  const result = chosen.filter((tag) => !blocked.has(tag));
+  for (const tag of [...result, ...already].filter((tag) => !blocked.has(tag))) {
+    for (const implied of implies[tag] ?? []) {
+      if (!blocked.has(implied) && !result.includes(implied)) result.push(implied);
+    }
+  }
+  return result;
 }
 
 export async function runTaggingAndRename(
@@ -52,14 +75,20 @@ export async function runTaggingAndRename(
   const tags = ports.listTags();
   const idByName = new Map(tags.map((tag) => [tag.name, tag.id]));
 
-  // The marker is applied by code below, never offered to the model: in the
-  // vocabulary it would invite "untagged" as a lazy answer for weak documents.
-  const vocabulary = tags.filter((tag) => tag.name !== UNTAGGED);
+  // The markers are applied by code below, never offered to the model: in the
+  // vocabulary "untagged" would invite a lazy answer for weak documents, and
+  // the generic tag is decided by its own yes/no field.
+  const markers = new Set([UNTAGGED, config.tagging.genericTag]);
+  const vocabulary = tags.filter((tag) => !markers.has(tag.name));
 
+  // A digital signature lives in the file, not in the OCR text: say so.
+  const fileCheck = ports.digitallySigned(doc.id)
+    ? "File check: the PDF carries an embedded digital signature.\n"
+    : "";
   const answer: CatalogueAnswer = await ports.askModel(
     "catalogue",
     cataloguePrompt(config, vocabulary),
-    `Document name: ${doc.originalName || doc.name}\n\n${doc.content.slice(0, config.papra.contentLimit)}`,
+    `Document name: ${doc.originalName || doc.name}\n${fileCheck}\n${doc.content.slice(0, config.papra.contentLimit)}`,
     catalogueSchema(
       vocabulary.map((tag) => tag.name),
       config.tagging.allowNewTags,
@@ -69,8 +98,14 @@ export async function runTaggingAndRename(
   const applied: string[] = [];
   const removed: string[] = [];
   if (config.tagging.enabled) {
-    const chosen = [...new Set(answer?.tags ?? [])].slice(0, config.tagging.maxTags);
     const already = new Set(ports.documentTags(doc.id));
+    const chosen = applyTagRules(
+      config,
+      [...new Set(answer?.tags ?? [])].slice(0, config.tagging.maxTags),
+      already,
+    );
+    if (answer?.generic === true && config.tagging.genericTag)
+      chosen.push(config.tagging.genericTag);
     // A run replaces this service's own tags: whatever it applied last time and
     // no longer chooses comes off. Tags it never applied (added by hand, or by
     // an older tagger) are not its to remove.
@@ -160,15 +195,17 @@ export async function runTaggingAndRename(
   }
 
   let proposed: string | null = null;
+  let composed: string | null = null;
   let renamed = false;
   if (config.renaming.enabled) {
     const fields = Object.fromEntries(
       NAME_FIELDS.map((key) => [key, (answer as any)?.[key] ?? ""]),
     );
-    proposed = composeName(config, fields, splitExtension(doc.originalName || doc.name));
-    if (proposed) {
+    composed = composeName(config, fields, splitExtension(doc.originalName || doc.name));
+    proposed = composed;
+    if (composed) {
       proposed = uniqueName(
-        proposed,
+        composed,
         (name) => ports.nameTaken(name, doc.id),
         config.renaming.maxLength,
       );
@@ -199,7 +236,20 @@ export async function runTaggingAndRename(
     );
   }
 
-  return { applied, removed, proposed, renamed, country: filedCountry, date: filedDate };
+  // Free: compares text already in Papra, and only with same-stem names.
+  const duplicates = config.notify.onDuplicate
+    ? findDuplicates(doc, composed ?? doc.name, ports.allDocuments())
+    : [];
+
+  return {
+    applied,
+    removed,
+    proposed,
+    renamed,
+    country: filedCountry,
+    date: filedDate,
+    duplicates,
+  };
 }
 
 /**
@@ -288,6 +338,10 @@ export async function processDocument(
   // At most ONE push per document, assembled from everything done to it; the
   // on_* switches choose which lines appear in it, not separate messages.
   const lines: string[] = [];
+  // Tapping the push opens the document, e.g. in the Papra Android app.
+  const click = config.notify.clickUrl
+    ? config.notify.clickUrl.replaceAll("{id}", doc.id)
+    : undefined;
 
   let applied = ports.documentTags(doc.id);
   if (needsCatalogue) {
@@ -311,6 +365,10 @@ export async function processDocument(
       if (config.notify.onRenamed && catalogue.renamed) {
         lines.push(`renamed: ${doc.name} -> ${catalogue.proposed}`);
       }
+      if (catalogue.duplicates.length > 0) {
+        ports.log(`    possible duplicate of: ${catalogue.duplicates.join(", ")}`);
+        lines.push(`possible duplicate of: ${catalogue.duplicates.join(", ")}`);
+      }
     } catch (error) {
       const message = String((error as Error).message ?? error).slice(0, 400);
       for (const stage of catalogueStages) {
@@ -326,6 +384,7 @@ export async function processDocument(
           "papra-curator error",
           `${doc.name}: tagging/renaming failed: ${message}`,
           "high",
+          click,
         );
       }
       return result;
@@ -369,6 +428,7 @@ export async function processDocument(
             "papra-curator error",
             `${doc.name}: flights failed: ${message}`,
             "high",
+            click,
           );
         }
       }
@@ -377,7 +437,7 @@ export async function processDocument(
 
   if (!dryRun && !quiet && lines.length > 0) {
     const title = result.renamed && result.proposed ? result.proposed : doc.name;
-    await ports.notify(title.slice(0, 60), lines.join("\n"));
+    await ports.notify(title.slice(0, 60), lines.join("\n"), "default", click);
   }
   return result;
 }

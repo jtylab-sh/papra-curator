@@ -19,6 +19,7 @@ export interface CatalogueAnswer {
   detail: string;
   holder: string;
   signed: boolean;
+  generic: boolean;
 }
 
 /**
@@ -40,9 +41,10 @@ export function catalogueSchema(tagNames: string[], allowNew: boolean): object {
       detail: { type: "string" },
       holder: { type: "string" },
       signed: { type: "boolean" },
+      generic: { type: "boolean" },
       country: { type: "string" },
     },
-    required: ["tags", "country", ...NAME_FIELDS],
+    required: ["tags", "country", "generic", ...NAME_FIELDS],
     additionalProperties: false,
   };
 }
@@ -133,12 +135,21 @@ export function cataloguePrompt(
       "shows: 'fronte', 'retro' or 'fronte retro'.",
     "- signed: true ONLY when this copy has actually been signed: a digital " +
       "signature block ('firmato digitalmente', 'digitally signed by'), a " +
+      "'File check' line saying the PDF carries an embedded digital signature, a " +
       "signature the OCR picked up after a signature line, a 'firmato' stamp, or " +
       "an upload path that marks it as the signed copy ('firmato', 'firmati', " +
       "'signed'). Only for documents where signing matters: contracts, forms, " +
       "declarations, consents, agreements, letters. false for blank or unsigned " +
       "forms and templates, and ALWAYS false for identity documents, invoices, " +
       "receipts, statements, payslips, bills and tickets. Most documents are false.",
+    "",
+    "GENERIC",
+    "- generic: true when the document is a generic leaflet with none of the " +
+      "owner's personal data: terms and conditions, privacy notice, information " +
+      "sheet (foglio informativo), price list, brochure, product guide, or a " +
+      "blank form or template. false as soon as it names a person or carries " +
+      "their data: a filled form, a signed copy, a contract with their name, " +
+      "anything addressed to them. When unsure, false.",
     "",
     "COUNTRY",
     "- country: the single country the document belongs to — where it was " +

@@ -27,6 +27,8 @@ export interface Config {
     apiUrl: string;
     organizationId: string;
     contentLimit: number;
+    /** Papra's document storage root, mounted read-only; empty = never read files. */
+    documentsPath: string;
   };
   trigger: {
     listenHost: string;
@@ -47,6 +49,12 @@ export interface Config {
     allowNewTags: boolean;
     countryProperty: string;
     setDocumentDate: boolean;
+    /** tag -> tags that always come with it. */
+    implies: Record<string, string[]>;
+    /** tag -> tags never applied next to it. */
+    excludes: Record<string, string[]>;
+    /** Tag marking a generic leaflet with none of the owner's data; empty disables. */
+    genericTag: string;
   };
   renaming: {
     enabled: boolean;
@@ -75,6 +83,9 @@ export interface Config {
     onFlights: boolean;
     onError: boolean;
     onSweep: boolean;
+    onDuplicate: boolean;
+    /** Tap target of a document's push, `{id}` = the document id; empty = none. */
+    clickUrl: string;
   };
 }
 
@@ -133,6 +144,19 @@ function strings(node: TomlTable, key: string, where: string, fallback?: string[
   return value as string[];
 }
 
+/** A table of tag -> list of tags, e.g. `[tagging.implies]`; absent means empty. */
+function tagMap(node: TomlTable, key: string, where: string): Record<string, string[]> {
+  const value = node[key];
+  if (value === undefined) return {};
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new ConfigError(`[${where}.${key}] must be a table of tag = ["tag", ...]`);
+  }
+  const map: Record<string, string[]> = {};
+  for (const tag of Object.keys(value))
+    map[tag] = strings(value as TomlTable, tag, `${where}.${key}`);
+  return map;
+}
+
 /**
  * `prompt_version` is a string on purpose: it is an opaque token compared for
  * equality, and bumping it is what re-queues a stage for every document. A
@@ -163,6 +187,7 @@ export function parseConfig(text: string): Config {
       apiUrl: str(papra, "api_url", "papra", ""),
       organizationId: str(papra, "organization_id", "papra", ""),
       contentLimit: num(papra, "content_limit", "papra", 30000),
+      documentsPath: str(papra, "documents_path", "papra", ""),
     },
     trigger: {
       listenHost: str(trigger, "listen_host", "trigger", "0.0.0.0"),
@@ -189,6 +214,9 @@ export function parseConfig(text: string): Config {
       // File the catalogue's issue date into Papra's native document date
       // field (the UI's "Date"); only full YYYY-MM-DD dates are written.
       setDocumentDate: bool(tagging, "set_document_date", "tagging", false),
+      implies: tagMap(tagging, "implies", "tagging"),
+      excludes: tagMap(tagging, "excludes", "tagging"),
+      genericTag: str(tagging, "generic_tag", "tagging", ""),
     },
     renaming: {
       enabled: bool(renaming, "enabled", "renaming", true),
@@ -225,6 +253,8 @@ export function parseConfig(text: string): Config {
       // One push summarizing a sweep that did anything; sweeps suppress the
       // per-document pushes, so a backfill is one message, not hundreds.
       onSweep: bool(notify, "on_sweep", "notify", true),
+      onDuplicate: bool(notify, "on_duplicate", "notify", true),
+      clickUrl: str(notify, "click_url", "notify", ""),
     },
   };
 

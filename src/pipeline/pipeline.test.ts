@@ -339,6 +339,68 @@ describe("pipeline", () => {
     assert.deepEqual(ports.renames, [{ docId: "doc1", name: "2024-10-26_enel_bolletta_2.pdf" }]);
   });
 
+  it("adds implied tags and drops excluded ones", async () => {
+    ports.tags = ["casa", "casa-saronno", "pippy", "salute", "referto"].map((name) => ({
+      id: `t-${name}`,
+      name,
+      description: "",
+    }));
+    const cfg = config((draft) => {
+      draft.tagging.implies = { "casa-saronno": ["casa"], referto: ["salute"] };
+      draft.tagging.excludes = { pippy: ["salute", "referto"] };
+      draft.flights.enabled = false;
+    });
+    ports.answers["catalogue"] = catalogueAnswer(["casa-saronno"]);
+    await run(cfg);
+    assert.deepEqual(ports.appliedTags, ["t-casa-saronno", "t-casa"]);
+
+    ports.appliedTags = [];
+    ports.answers["catalogue"] = catalogueAnswer(["pippy", "referto"]);
+    await run(cfg, document({ id: "doc2" }));
+    assert.deepEqual(ports.appliedTags, ["t-pippy"], "a pet's report takes no human-health tag");
+  });
+
+  it("marks a generic leaflet with the configured tag, never offering it to the model", async () => {
+    ports.tags.push({ id: "t-generico", name: "generico", description: "" });
+    const cfg = config((draft) => {
+      draft.tagging.genericTag = "generico";
+    });
+    ports.answers["catalogue"] = { ...catalogueAnswer([]), generic: true };
+    await run(cfg);
+    assert.deepEqual(ports.appliedTags, ["t-generico"]);
+    assert.ok(
+      !ports.systemPrompts[0].includes("- generico"),
+      "the marker is not in the vocabulary",
+    );
+  });
+
+  it("tells the model when the file carries a digital signature", async () => {
+    ports.answers["catalogue"] = catalogueAnswer(["banca"]);
+    ports.signedFiles = ["doc1"];
+    await run(config());
+    assert.match(ports.userMessages[0], /File check: .*digital signature/);
+    await run(config(), document({ id: "doc2" }));
+    assert.doesNotMatch(ports.userMessages[1], /File check/);
+  });
+
+  it("flags a likely copy in the push, which opens the document when tapped", async () => {
+    const text = Array.from({ length: 60 }, (_, i) => `word${i}`).join(" ");
+    ports.answers["catalogue"] = catalogueAnswer(["banca"], { party: "Enel", doctype: "bolletta" });
+    ports.takenNames = ["2024-10-26_enel_bolletta.pdf"];
+    ports.otherDocuments = [
+      { ...document({ id: "old", name: "2024-10-26_enel_bolletta.pdf" }), content: text },
+    ];
+    await run(
+      config((draft) => {
+        draft.notify.clickUrl = "papra:///document/{id}";
+      }),
+      document({ content: text }),
+    );
+    const push = ports.notifications.at(-1)!;
+    assert.match(push.message, /possible duplicate of: 2024-10-26_enel_bolletta\.pdf/);
+    assert.equal(push.click, "papra:///document/doc1");
+  });
+
   it("applies stored renames with no model call at all", async () => {
     ports.answers["catalogue"] = catalogueAnswer(["banca"], { party: "Enel", doctype: "bolletta" });
     const cfg = config((draft) => {

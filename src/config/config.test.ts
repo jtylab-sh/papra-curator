@@ -28,6 +28,20 @@ describe("config", () => {
     assert.equal(parsed.notify.onSweep, true);
   });
 
+  it("reads tag rules, and rejects a rule that is not a list of tags", async () => {
+    const parsed = parseConfig(
+      CONFIG_TOML +
+        '\n[tagging.implies]\ncasa-saronno = ["casa"]\n[tagging.excludes]\npippy = ["salute"]\n',
+    );
+    assert.deepEqual(parsed.tagging.implies, { "casa-saronno": ["casa"] });
+    assert.deepEqual(parsed.tagging.excludes, { pippy: ["salute"] });
+    assert.deepEqual(parseConfig(CONFIG_TOML).tagging.implies, {});
+    assert.throws(
+      () => parseConfig(CONFIG_TOML + '\n[tagging.implies]\ncasa-saronno = "casa"\n'),
+      /array of strings/,
+    );
+  });
+
   it("defaults country_property to off", async () => {
     const parsed = parseConfig(CONFIG_TOML.replace('country_property = "country"\n', ""));
     assert.equal(parsed.tagging.countryProperty, "");
