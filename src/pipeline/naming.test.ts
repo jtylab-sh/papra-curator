@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { catalogueSchema } from "#~/pipeline/catalogue.ts";
-import { composeName, slugify, splitExtension } from "#~/pipeline/naming.ts";
+import { composeName, slugify, splitExtension, uniqueName } from "#~/pipeline/naming.ts";
 import { config } from "#~/testing/helpers.ts";
 
 describe("filenames", () => {
@@ -58,6 +58,45 @@ describe("filenames", () => {
     assert.ok(
       short && short.length <= 24 && !/[_-]$/.test(short.replace(".pdf", "")),
       short ?? "null",
+    );
+  });
+
+  it("adds the holder and a signed marker only when the template asks", async () => {
+    const withHolder = config((draft) => {
+      draft.renaming.template = "{party}_{doctype}_{holder}_{detail}_{signed}";
+    });
+    const id = { party: "Romania", doctype: "passaporto", holder: "Mirela", detail: "fronte" };
+    assert.equal(
+      composeName(withHolder, { ...id, signed: false }, ".pdf"),
+      "romania_passaporto_mirela_fronte.pdf",
+    );
+    assert.equal(
+      composeName(
+        withHolder,
+        { party: "Aubay", doctype: "contratto", detail: "", signed: true },
+        ".pdf",
+      ),
+      "aubay_contratto_signed.pdf",
+    );
+    assert.equal(
+      composeName(cfg, { ...id, signed: true }, ".pdf"),
+      "romania_passaporto_fronte.pdf",
+    );
+  });
+
+  it("numbers a name another document already has, within max_length", async () => {
+    const taken = new Set(["enel_bolletta.pdf", "enel_bolletta_2.pdf"]);
+    assert.equal(
+      uniqueName("enel_bolletta.pdf", (n) => taken.has(n), 120),
+      "enel_bolletta_3.pdf",
+    );
+    assert.equal(
+      uniqueName("tim_fattura.pdf", (n) => taken.has(n), 120),
+      "tim_fattura.pdf",
+    );
+    assert.equal(
+      uniqueName("enel_bolletta.pdf", (n) => taken.has(n), 12),
+      "enel_bolle_2.pdf",
     );
   });
 

@@ -12,7 +12,8 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { openReadOnly } from "#~/papra/index.ts";
+import { PapraReader, openReadOnly } from "#~/papra/index.ts";
+import { config } from "#~/testing/helpers.ts";
 
 describe("openReadOnly", () => {
   it("waits out a writer's exclusive lock instead of throwing SQLITE_BUSY", async () => {
@@ -46,5 +47,27 @@ describe("openReadOnly", () => {
       reader.close();
       writer.kill();
     }
+  });
+});
+
+describe("nameTaken", () => {
+  it("sees live documents of the same organization only, never the document itself", () => {
+    const dbPath = join(mkdtempSync(join(tmpdir(), "papra-test-")), "db.sqlite");
+    const setup = new DatabaseSync(dbPath);
+    setup.exec(
+      "create table documents (id text, organization_id text, is_deleted integer, name text);" +
+        "insert into documents values ('a', 'org_test', 0, 'live.pdf'), ('b', 'org_test', 1, 'trashed.pdf')," +
+        " ('c', 'org_other', 0, 'elsewhere.pdf')",
+    );
+    setup.close();
+    const reader = new PapraReader(
+      config((draft) => {
+        draft.papra.dbPath = dbPath;
+      }),
+    );
+    assert.equal(reader.nameTaken("live.pdf", "z"), true);
+    assert.equal(reader.nameTaken("live.pdf", "a"), false, "its own name is not a collision");
+    assert.equal(reader.nameTaken("trashed.pdf", "z"), false);
+    assert.equal(reader.nameTaken("elsewhere.pdf", "z"), false);
   });
 });

@@ -13,7 +13,7 @@
 import type { Config, Stage } from "#~/config/index.ts";
 import { catalogueSchema, cataloguePrompt, type CatalogueAnswer } from "#~/pipeline/catalogue.ts";
 import { handleFlights } from "#~/flights/index.ts";
-import { composeName, splitExtension, NAME_FIELDS } from "#~/pipeline/naming.ts";
+import { composeName, splitExtension, uniqueName, NAME_FIELDS } from "#~/pipeline/naming.ts";
 import type { Document } from "#~/papra/index.ts";
 import type { Ports } from "#~/ports/index.ts";
 import type { State } from "#~/state/index.ts";
@@ -166,6 +166,13 @@ export async function runTaggingAndRename(
       NAME_FIELDS.map((key) => [key, (answer as any)?.[key] ?? ""]),
     );
     proposed = composeName(config, fields, splitExtension(doc.originalName || doc.name));
+    if (proposed) {
+      proposed = uniqueName(
+        proposed,
+        (name) => ports.nameTaken(name, doc.id),
+        config.renaming.maxLength,
+      );
+    }
 
     const renameDry = dryRun || config.renaming.dryRun;
     renamed = Boolean(proposed && proposed !== doc.name && !renameDry);
@@ -397,8 +404,14 @@ export async function applyPendingRenames(
   let applied = 0;
   for (const proposal of proposals) {
     try {
+      // Stored proposals can be old: another document may have taken the name since.
+      const to = uniqueName(
+        proposal.to,
+        (name) => ports.nameTaken(name, proposal.docId),
+        config.renaming.maxLength,
+      );
       if (!dryRun) {
-        await ports.renameDocument(proposal.docId, proposal.to);
+        await ports.renameDocument(proposal.docId, to);
         await setDocumentProperty(
           ports,
           config.renaming.originalNameProperty,
@@ -406,13 +419,13 @@ export async function applyPendingRenames(
           proposal.originalName || proposal.from,
         );
         await state.setStage(proposal.docId, "renaming", "done", config.renaming.promptVersion, {
-          result: { from: proposal.from, to: proposal.to, applied: true },
+          result: { from: proposal.from, to, applied: true },
         });
         if (config.notify.onRenamed) {
-          await ports.notify("Renamed", `${proposal.from} -> ${proposal.to}`);
+          await ports.notify("Renamed", `${proposal.from} -> ${to}`);
         }
       }
-      ports.log(`  ${dryRun ? "would rename" : "renamed"}: ${proposal.from} -> ${proposal.to}`);
+      ports.log(`  ${dryRun ? "would rename" : "renamed"}: ${proposal.from} -> ${to}`);
       applied++;
     } catch (error) {
       ports.log(`  ! ${proposal.docId}: rename failed: ${(error as Error).message}`);

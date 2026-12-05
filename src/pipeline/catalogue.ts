@@ -17,6 +17,8 @@ export interface CatalogueAnswer {
   party: string;
   doctype: string;
   detail: string;
+  holder: string;
+  signed: boolean;
 }
 
 /**
@@ -36,6 +38,8 @@ export function catalogueSchema(tagNames: string[], allowNew: boolean): object {
       party: { type: "string" },
       doctype: { type: "string" },
       detail: { type: "string" },
+      holder: { type: "string" },
+      signed: { type: "boolean" },
       country: { type: "string" },
     },
     required: ["tags", "country", ...NAME_FIELDS],
@@ -81,7 +85,7 @@ export function cataloguePrompt(
       "similar-looking tag for a different place, person or thing.",
     "",
     "FILENAME FIELDS",
-    "The four fields are joined into one filename, so keep each one short — the " +
+    "These fields are joined into one filename, so keep each one short — the " +
       "whole name should stay well under 80 characters.",
     "- date: the date the document was ISSUED, written or emitted, as " +
       "YYYY-MM-DD. Not other dates it mentions: not travel dates, due dates, " +
@@ -119,6 +123,22 @@ export function cataloguePrompt(
       "report), doctype is 'referto' and detail is ALWAYS the exam or visit it " +
       "reports: 'esami sangue', 'rx torace', 'visita gastroenterologica'. Party " +
       "is the clinic, lab or hospital, one or two words.",
+    "- holder: ONLY for identity and personal documents (ID card, passport, " +
+      "driving licence, health card, residence permit, tax code card, birth, " +
+      "residence or marriage certificate, a signature specimen): the holder's " +
+      "first given name, lowercase, one word: 'mirela', 'andrei'. When the side " +
+      "shown carries no name, take it from the upload path or the person tag you " +
+      "chose. Empty string for every other document, and when unknown.",
+    "- For an identity document or card, detail is ALWAYS the sides the file " +
+      "shows: 'fronte', 'retro' or 'fronte retro'.",
+    "- signed: true ONLY when this copy has actually been signed: a digital " +
+      "signature block ('firmato digitalmente', 'digitally signed by'), a " +
+      "signature the OCR picked up after a signature line, a 'firmato' stamp, or " +
+      "an upload path that marks it as the signed copy ('firmato', 'firmati', " +
+      "'signed'). Only for documents where signing matters: contracts, forms, " +
+      "declarations, consents, agreements, letters. false for blank or unsigned " +
+      "forms and templates, and ALWAYS false for identity documents, invoices, " +
+      "receipts, statements, payslips, bills and tickets. Most documents are false.",
     "",
     "COUNTRY",
     "- country: the single country the document belongs to — where it was " +

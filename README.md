@@ -14,7 +14,9 @@ document permanently untagged. papra-curator owns that pipeline instead:
   reading of the document: `scan_0043.pdf` becomes
   `2024-10-26_enel_bolletta-luce_ottobre.pdf`. The uploaded filename is
   preserved in an `Original name` custom property (created automatically), so
-  a rename never loses information.
+  a rename never loses information. Identity documents carry the holder and the
+  side (`romania_passaporto_mirela_fronte.pdf`), signed copies end in `_signed`,
+  and a name another document already has gets `_2`, `_3`.
 - **Files flights** (optional): documents tagged as travel get a second model
   call that extracts flight segments into
   [AirTrail](https://github.com/johanohly/AirTrail).
@@ -222,7 +224,7 @@ sources.
 | `[tagging] set_document_date`            | `false`              | file the issue date into Papra's native document date field (full YYYY-MM-DD only)                  |
 | `[renaming] enabled`                     | `true`               | rename documents                                                                                    |
 | `[renaming] prompt_version`              | — (required)         | bump to re-decide every name on the next sweep                                                      |
-| `[renaming] template`                    | — (required)         | e.g. `"{date}_{party}_{doctype}_{detail}"`; empty fields collapse                                   |
+| `[renaming] template`                    | — (required)         | fields `{date}` `{party}` `{doctype}` `{holder}` `{detail}` `{signed}`; empty fields collapse       |
 | `[renaming] slugify_fields`              | `true`               | lowercase, ASCII-fold, non-alphanumerics to hyphens                                                 |
 | `[renaming] max_length`                  | `120`                | name length cap, extension excluded                                                                 |
 | `[renaming] original_name_property`      | `"Original name"`    | custom property that keeps the uploaded filename; `""` disables                                     |

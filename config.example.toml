@@ -71,10 +71,12 @@ allow_new_tags = false
 [renaming]
 enabled = true
 prompt_version = "1"
-# The model fills these four fields and the code composes the name, so it can
+# The model fills these fields and the code composes the name, so it can
 # never return a path, a traversal or a 300-character filename.
-# {detail} is dropped when empty.
-template = "{date}_{party}_{doctype}_{detail}"
+# {holder} is the first name on an identity document, {signed} the word
+# "signed" on a signed copy; any field is dropped when empty. A name another
+# document already has gets _2, _3.
+template = "{date}_{party}_{doctype}_{holder}_{detail}_{signed}"
 # Applied per field: lowercase, ASCII-fold, non-alphanumerics to hyphen.
 slugify_fields = true
 max_length = 120

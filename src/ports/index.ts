@@ -30,6 +30,8 @@ export interface Ports {
   removeTag(docId: string, tagId: string): Promise<void>;
   createTag(name: string, description?: string): Promise<string | null>;
   renameDocument(docId: string, newName: string): Promise<void>;
+  /** True when a live document other than `exceptId` already has this name. Free: a DB read. */
+  nameTaken(name: string, exceptId: string): boolean;
   setDocumentDate(docId: string, isoDate: string): Promise<void>;
 
   customPropertyId(name: string): string | null;
@@ -120,6 +122,7 @@ export function createPorts(
     removeTag: (docId, tagId) => writer.removeTag(docId, tagId),
     createTag: (name, description) => writer.createTag(name, description),
     renameDocument: (docId, newName) => writer.renameDocument(docId, newName),
+    nameTaken: (name, exceptId) => reader.nameTaken(name, exceptId),
     setDocumentDate: (docId, isoDate) => writer.setDocumentDate(docId, isoDate),
     customPropertyId: (name) => reader.customPropertyId(name),
     createCustomProperty: (name) => writer.createCustomProperty(name),

@@ -332,6 +332,13 @@ describe("pipeline", () => {
     assert.equal((row?.result as any).to, "2024-10-26_enel_bolletta.pdf");
   });
 
+  it("numbers the new name when another document already has it", async () => {
+    ports.answers["catalogue"] = catalogueAnswer(["banca"], { party: "Enel", doctype: "bolletta" });
+    ports.takenNames = ["2024-10-26_enel_bolletta.pdf"];
+    await run(config());
+    assert.deepEqual(ports.renames, [{ docId: "doc1", name: "2024-10-26_enel_bolletta_2.pdf" }]);
+  });
+
   it("applies stored renames with no model call at all", async () => {
     ports.answers["catalogue"] = catalogueAnswer(["banca"], { party: "Enel", doctype: "bolletta" });
     const cfg = config((draft) => {

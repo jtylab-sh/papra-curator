@@ -100,6 +100,8 @@ export class FakePorts implements Ports {
   ];
   existingDocumentTags: string[] = [];
   existingFlights: AirtrailFlight[] = [];
+  /** Names other documents already have. */
+  takenNames: string[] = [];
   answers: Record<string, unknown> = {};
   failOn: Record<string, string> = {};
 
@@ -128,6 +130,9 @@ export class FakePorts implements Ports {
   async renameDocument(docId: string, newName: string): Promise<void> {
     if (this.failOn["rename"]) throw new Error(this.failOn["rename"]);
     this.renames.push({ docId, name: newName });
+  }
+  nameTaken(name: string): boolean {
+    return this.takenNames.includes(name);
   }
   async setDocumentDate(docId: string, date: string): Promise<void> {
     this.documentDates.push({ docId, date });

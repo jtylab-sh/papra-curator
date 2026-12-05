@@ -138,6 +138,22 @@ export class PapraReader {
     }
   }
 
+  /** True when another live document in the organization already has exactly this name. */
+  nameTaken(name: string, exceptId: string): boolean {
+    const db = this.open();
+    try {
+      const row = db
+        .prepare(
+          "select 1 from documents where organization_id = ? and is_deleted = 0" +
+            " and name = ? and id != ? limit 1",
+        )
+        .get(this.config.papra.organizationId, name, exceptId);
+      return row !== undefined;
+    } finally {
+      db.close();
+    }
+  }
+
   documentTags(docId: string): string[] {
     const db = this.open();
     try {
